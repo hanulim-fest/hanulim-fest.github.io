@@ -122,7 +122,7 @@ textarea { width:100%; padding:12px; margin:6px 0; border:1px solid #cfd3d9; bor
 .lb-close { background:#fff; color:var(--ink); }
 /* 관리자 */
 .admin-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; padding:6px 0; }
-.tabs { display:flex; gap:4px; overflow-x:auto; padding-bottom:4px; -webkit-overflow-scrolling:touch; }
+.tabs { display:flex; flex-wrap:wrap; gap:4px; padding-bottom:4px; }
 .tab { background:none; padding:8px 12px; color:var(--muted); white-space:nowrap; flex:none; }
 .tab.on { background:var(--ink); color:#fff; }
 .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:12px; }
