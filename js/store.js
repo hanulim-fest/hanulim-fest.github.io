@@ -187,6 +187,7 @@ const Store = (() => {
     unlockStudentPin: uid => adm("unlock_student_pin", { p_uid: uid }),
     exportRows: () => adm("export_rows"),
     async updateRequired(n) { return changed(await adm("update_required", { p_n: parseInt(n, 10) || 0 })); },
+    async setStampHours(from, to) { return changed(await adm("set_stamp_hours", { p_from: String(from || "").slice(0, 5), p_to: String(to || "").slice(0, 5) })); },
     async setFestival(date, forceOpen) { return changed(await adm("set_festival", { p_date: String(date || ""), p_force: !!forceOpen })); },
     async addClub(name, loc, floor) { return changed(await adm("add_club", { p_name: name, p_loc: loc, p_floor: floor })); },
     async removeClub(id) { return changed(await adm("remove_club", { p_id: id })); },

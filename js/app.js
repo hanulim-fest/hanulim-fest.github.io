@@ -34,7 +34,11 @@ const addHour = hm => { const [h, m] = hm.split(":").map(Number); return h >= 23
 const rowEnd = (list, i) => list[i].e || (list[i + 1] ? list[i + 1].s : addHour(list[i].s));
 // 지금 진행 중인 일정들 (겹치는 시간이 있으면 여러 개)
 const nowRows = (list, t = nowHM()) => list.map((r, i) => ({ r, i })).filter(({ r, i }) => r.s <= t && t < rowEnd(list, i));
-const myTask = (r, me) => me && !me.guest ? (me.grade === 1 ? r.g1 : me.grade === 2 ? r.g2 : "") : "";
+const myTeam = (me, clubs) => (me && !me.guest && (clubs.find(c => c.id === me.clubId) || {}).team) || "";
+const myTask = (r, team) => team === "A" ? r.g1 : team === "B" ? r.g2 : "";
+const teamPill = c => c.team ? ` <span class="pill team">${esc(c.team)}팀</span>` : "";
+const stampHours = s => `${s.stampFrom || "09:30"}~${s.stampTo || "12:00"}`;
+const stampClosedText = s => s.open ? `스탬프는 축제 날 ${stampHours(s)}에만 찍을 수 있어요.` : closedText(s);
 // 확인·알림 창 (브라우저 기본 창 대신 화면 안에 띄움: 일부 앱 속 브라우저는 기본 창을 막음)
 function dialogBox(msg, withCancel) {
   return new Promise(done => {
@@ -224,7 +228,8 @@ async function scan(clubId, me, code) {
   const club = r === "unknown" ? { name: "" } : await Store.club(clubId), fresh = await Store.me();
   const count = Object.keys(fresh.stamps).length;
   const view = r === "unknown" ? { t: "없는 QR이에요", d: "부스 담당 학생에게 알려주세요.", c: "bad", m: "×" }
-    : r === "closed" ? { t: "아직 스탬프를 찍을 수 없어요", d: closedText(s), c: "warn", m: "!" }
+    : r === "own" ? { t: "자신의 동아리는 찍을 수 없어요", d: club.name, c: "warn", m: "!" }
+    : r === "closed" ? { t: "지금은 스탬프를 찍을 수 없어요", d: stampClosedText(s), c: "warn", m: "!" }
     : r === "already" ? { t: "이미 찍은 동아리예요", d: club.name, c: "warn", m: "!" }
     : { t: "스탬프 획득!", d: club.name, c: "good", m: "✓" };
   $app.innerHTML = `
@@ -242,6 +247,7 @@ async function scan(clubId, me, code) {
 async function board(me) {
   const s = await Store.settings(), clubs = await Store.clubs(), sched = await Store.schedule(), nt = await getNotices();
   const byId = Object.fromEntries(clubs.map(c => [c.id, c]));
+  const team = myTeam(me, clubs);
   const isDay = s.festivalDate && s.festivalDate === (s.today || todayStr());
   const cur = isDay ? nowRows(sched) : [];
   const got = Object.entries(me.stamps).sort((a, b) => a[1] - b[1]);
@@ -253,16 +259,16 @@ async function board(me) {
   $app.innerHTML = `
   <header class="top"><div><b>${esc(me.name)}</b> <span class="muted small">${esc(who(me))}</span></div>
     <button class="link small" id="logout">로그아웃</button></header>
-  ${me.clubName || (!me.guest && me.inRoster) ? `<p class="my-club">내 동아리 <b>${esc(me.clubName ? (me.clubId && byId[me.clubId] ? byId[me.clubId].name : me.clubName) : "없음")}</b>${me.clubName && !(me.clubId && byId[me.clubId]) ? ` <span class="muted small">부스 없음</span>` : ""}</p>` : ""}
-  ${cur.length ? `<button type="button" class="now-banner" data-go="#/schedule"><span class="pill now">지금</span> ${cur.map(({ r }) => `<b>${esc(r.t)}</b>${myTask(r, me) ? ` <span class="small">· 나: ${esc(myTask(r, me))}</span>` : ""}`).join("<br>")} <span class="muted small nowrap">일정표 ›</span></button>` : ""}
+  ${me.clubName || (!me.guest && me.inRoster) ? `<p class="my-club">내 동아리 <b>${esc(me.clubName ? (me.clubId && byId[me.clubId] ? byId[me.clubId].name : me.clubName) : "없음")}</b>${team ? ` <span class="pill team">${team}팀</span>` : ""}${me.clubName && !(me.clubId && byId[me.clubId]) ? ` <span class="muted small">부스 없음</span>` : ""}</p>` : ""}
+  ${cur.length ? `<button type="button" class="now-banner" data-go="#/schedule"><span class="pill now">지금</span> ${cur.map(({ r }) => `<b>${esc(r.t)}</b>${myTask(r, team) ? ` <span class="small">· 나: ${esc(myTask(r, team))}</span>` : ""}`).join("<br>")} <span class="muted small nowrap">일정표 ›</span></button>` : ""}
   ${nt.all.length ? `<section class="notice-box" aria-label="전체 공지">${nt.all.map(n => `<p><span class="pill ann">공지</span> ${esc(n.body)} <span class="muted small nowrap">${fmtWhen(n.at)}</span></p>`).join("")}</section>` : ""}
-  ${s.open ? "" : `<p class="notice">${esc(closedText(s))}<br><span class="small">지금은 동아리 지도·목록과 축제 일정표를 미리 볼 수 있어요.</span></p>`}
+  ${s.open && !s.stampOpen ? `<p class="notice">${esc(stampClosedText(s))}</p>` : ""}${s.open ? "" : `<p class="notice">${esc(closedText(s))}<br><span class="small">지금은 동아리 지도·목록과 축제 일정표를 미리 볼 수 있어요.</span></p>`}
   <section class="card">
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="${s.required}" aria-valuenow="${Math.min(count, s.required)}"><div data-w="${count / s.required * 100}"></div></div>
     <p class="progress-text">${Math.min(count, s.required)} / ${s.required}${count > s.required ? ` <span class="muted small">(총 ${count}개)</span>` : ""}</p>
     <div class="grid">${cells}</div>
     ${me.rewardAt ? `<p class="notice good-bg">보상 받음 · ${fmtTime(me.rewardAt)}</p>` :
-      done && s.open ? `<button class="primary huge" data-go="#/reward">보상 받기</button>` :
+      done && s.open ? `<button class="primary huge" data-go="#/reward">보상 받기</button><p class="muted center small">보상 받는 곳: <button class="link small" data-go="#/map/2">2층 토의실 ›</button></p>` :
       `<p class="muted center">부스에 있는 QR을 휴대폰 카메라로 찍으세요.</p>`}
     <div class="three-btn"><button class="secondary" data-go="#/map">동아리<br>지도</button><button class="secondary" data-go="#/list">동아리<br>목록</button><button class="secondary" data-go="#/schedule">축제<br>일정표</button></div>
   </section>`;
@@ -279,7 +285,7 @@ async function clubList(me) {
   <p class="muted small page-sub">층별 부스 목록이에요. 동아리를 누르면 동아리 지도에서 위치를 보여줘요. ✓는 스탬프를 찍은 곳이에요.</p>
   ${floors.map(f => `<section class="card"><h2>${esc(f)}</h2>
     ${clubs.filter(c => c.floor === f).map(c => { const at = mapPlace(c); return `<${at ? `button type="button" data-go="#/map/${at.floor}/${esc(c.id)}"` : "div"} class="row ${at ? "row-btn" : ""} ${me.stamps[c.id] ? "done" : ""}">
-      <span>${me.stamps[c.id] ? "✓ " : ""}${esc(c.name)}${c.intro ? `<span class="intro">${esc(c.intro)}</span>` : ""}${clubNotices(nt, c.id)}</span><span class="muted nowrap">${esc(c.loc)}${at ? " ›" : ""}</span></${at ? "button" : "div"}>`; }).join("")}
+      <span>${me.stamps[c.id] ? "✓ " : ""}${esc(c.name)}${teamPill(c)}${c.id === me.clubId ? ` <span class="pill mine">내 동아리</span>` : ""}${c.intro ? `<span class="intro">${esc(c.intro)}</span>` : ""}${clubNotices(nt, c.id)}</span><span class="muted nowrap">${esc(c.loc)}${at ? " ›" : ""}</span></${at ? "button" : "div"}>`; }).join("")}
   </section>`).join("")}`;
 }
 
@@ -329,7 +335,7 @@ async function schoolMap(me, floorArg, focusId) {
     const done = isBooth && cl.every(c => me.stamps[c.id]), part = isBooth && !done && cl.some(c => me.stamps[c.id]);
     const isFocus = focus && cl.some(c => c.id === focus.id);
     const isMine = cl.some(c => c.id === me.clubId);
-    const kind = t === "c" ? "m-corr" : t === "s" ? "m-stair" : t === "w" ? "m-wc" : t === "h" ? "m-hall" : isBooth ? (done ? "m-done" : part ? "m-part" : "m-booth") : "m-room";
+    const kind = t === "c" ? "m-corr" : t === "s" ? "m-stair" : t === "w" ? "m-wc" : t === "h" ? "m-hall" : t === "p" ? "m-photo" : t === "g" ? "m-prize" : isBooth ? (done ? "m-done" : part ? "m-part" : "m-booth") : "m-room";
     const shown = t === "w" ? (name || "").replace("화장실", "WC") : (name || "");
     const { lines, fs } = fitLabel(shown, w, h, isBooth);
     const top = cy - (lines.length - 1) * fs * .55 - (isBooth && badgeText(cl) ? fs * .45 : 0);
@@ -339,7 +345,7 @@ async function schoolMap(me, floorArg, focusId) {
     return `<g class="${kind}${isFocus ? " m-focus" : ""}${isMine ? " m-mine" : ""}" ${isBooth ? `data-room="${i}" tabindex="0" role="button" aria-label="${esc(name)}: ${esc(cl.map(c => c.name).join(", "))}"` : ""}>
       <rect x="${ax}" y="${ay}" width="${w}" height="${h}" rx="${t === "c" ? 0 : 2}"></rect>${t === "s" ? `<path d="M${ax},${by}L${bx},${ay}" class="m-stair-line"></path>` : ""}${label}${badge}</g>`;
   };
-  const order = { c: 0, h: 1, s: 1, w: 1, r: 1, b: 2 };
+  const order = { c: 0, h: 1, s: 1, w: 1, r: 1, p: 1, g: 1, b: 2 };
   const drawn = rooms.map((r, i) => [r, i]).sort((a, b) => order[a[0][0]] - order[b[0][0]]);
   const unmapped = clubs.filter(c => !mapPlace(c));
 
@@ -349,7 +355,7 @@ async function schoolMap(me, floorArg, focusId) {
   <nav class="floor-tabs" aria-label="층 선택">${FLOORS.map((f, i) => { const st = floorStat(f); return `<button class="ftab ${i + 1 === fi ? "on" : ""}" data-go="#/map/${i + 1}">${f}${st.all ? `<small>${st.got}/${st.all}</small>` : `<small>부스 없음</small>`}</button>`; }).join("")}</nav>
   <section class="card map-card">
     <svg class="map-svg" viewBox="${vb}" role="img" aria-label="${floor} 지도">${drawn.map(([r, i]) => cell(r, i)).join("")}</svg>
-    <div class="legend"><span><i class="lg lg-booth"></i>부스</span><span><i class="lg lg-done"></i>스탬프 완료</span><span><i class="lg lg-part"></i>일부 완료</span>${me.clubId ? `<span><i class="lg lg-mine"></i>내 동아리</span>` : ""}<span><i class="lg lg-wc"></i>화장실</span><span><i class="lg lg-stair"></i>계단</span></div>
+    <div class="legend"><span><i class="lg lg-booth"></i>부스</span><span><i class="lg lg-done"></i>스탬프 완료</span><span><i class="lg lg-part"></i>일부 완료</span>${me.clubId ? `<span><i class="lg lg-mine"></i>내 동아리</span>` : ""}${rooms.some(r => r[0] === "p") ? `<span><i class="lg lg-photo"></i>포토부스</span>` : ""}${rooms.some(r => r[0] === "g") ? `<span><i class="lg lg-prize"></i>상품 수령처</span>` : ""}<span><i class="lg lg-wc"></i>화장실</span><span><i class="lg lg-stair"></i>계단</span></div>
   </section>
   <section class="card" id="roomInfo"><p class="muted center small">색칠된 교실을 누르면 동아리가 나와요.</p></section>
   ${unmapped.length ? `<section class="card"><h2>지도에 표시되지 않은 부스</h2>${unmapped.map(c => `<div class="row ${me.stamps[c.id] ? "done" : ""}"><span>${me.stamps[c.id] ? "✓ " : ""}${esc(c.name)}</span><span class="muted">${esc(c.floor)} · ${esc(c.loc)}</span></div>`).join("")}</section>` : ""}`;
@@ -362,7 +368,7 @@ async function schoolMap(me, floorArg, focusId) {
     $app.querySelector(`.map-svg g[data-room="${i}"]`)?.classList.add("m-sel");
     const cl = boothClubs(r), seq = ++selSeq;
     info.innerHTML = `<h2>${esc(r[5])} <span class="muted small">${esc(floor)}</span></h2>
-      ${cl.map(c => `<div class="club-block"><div class="row ${me.stamps[c.id] ? "done" : ""}"><span>${me.stamps[c.id] ? "✓ " : ""}${esc(c.name)}${c.id === me.clubId ? ` <span class="pill mine">내 동아리</span>` : ""}${c.intro ? `<span class="intro">${esc(c.intro)}</span>` : ""}${clubNotices(nt, c.id)}</span><span class="muted small nowrap">${me.stamps[c.id] ? "스탬프 완료" : "아직 안 찍음"}</span></div><div class="ph-slot" data-club="${esc(c.id)}"></div></div>`).join("")}`;
+      ${cl.map(c => `<div class="club-block"><div class="row ${me.stamps[c.id] ? "done" : ""}"><span>${me.stamps[c.id] ? "✓ " : ""}${esc(c.name)}${teamPill(c)}${c.id === me.clubId ? ` <span class="pill mine">내 동아리</span>` : ""}${c.intro ? `<span class="intro">${esc(c.intro)}</span>` : ""}${clubNotices(nt, c.id)}</span><span class="muted small nowrap">${me.stamps[c.id] ? "스탬프 완료" : c.id === me.clubId ? "내 동아리" : "아직 안 찍음"}</span></div><div class="ph-slot" data-club="${esc(c.id)}"></div></div>`).join("")}`;
     if (me.guest && cl.length) info.insertAdjacentHTML("beforeend", `<p class="muted small">동아리 사진은 학교 계정으로 로그인한 학생만 볼 수 있어요.</p>`);
     cl.forEach(async c => {
       const strip = await photoStrip(c.id, c.name);
@@ -378,18 +384,16 @@ async function schoolMap(me, floorArg, focusId) {
 }
 
 async function schedulePage(me) {
-  const s = await Store.settings(), list = await Store.schedule();
+  const s = await Store.settings(), list = await Store.schedule(), team = myTeam(me, await Store.clubs());
   const isDay = s.festivalDate && s.festivalDate === (s.today || todayStr()), t = nowHM();
   const curIdx = new Set(isDay ? nowRows(list, t).map(x => x.i) : []);
-  const grade = !me.guest && (me.grade === 1 || me.grade === 2) ? me.grade : 0;
   $app.innerHTML = `
   <header class="top"><button class="link" data-go="#/">← 스탬프판</button><button class="link small" data-go="#/map">동아리 지도 ›</button></header>
   <section class="card">
     <h1>축제 일정표</h1>
-    <p class="muted small">${s.festivalDate ? esc(fmtDay(s.festivalDate)) : "축제 날짜 미정"}${grade ? ` · ${grade}학년 할 일은 <b>나</b>로 표시돼요` : ""}</p>
-    ${!grade && !me.guest && me.grade === 3 ? `<p class="notice small">3학년은 부스 운영과 순회에 참여하지 않아요. 공연 발표회 일정을 확인하세요.</p>` : ""}
+    <p class="muted small">${s.festivalDate ? esc(fmtDay(s.festivalDate)) : "축제 날짜 미정"}${team ? ` · 우리 동아리는 <b>${team}팀</b>이에요. 할 일은 <b>나</b>로 표시돼요` : ""}</p>
     <ol class="sched">${list.map((r, i) => {
-      const past = isDay && rowEnd(list, i) <= t, now = curIdx.has(i), mine = grade ? (grade === 1 ? r.g1 : r.g2) : "";
+      const past = isDay && rowEnd(list, i) <= t, now = curIdx.has(i), mine = myTask(r, team);
       return `<li class="${now ? "now" : ""} ${past ? "past" : ""}">
         <div class="sc-time">${esc(r.s)}${r.e ? `<span>~${esc(r.e)}</span>` : ""}</div>
         <div class="sc-body"><b>${esc(r.t)}</b>${now ? ` <span class="pill now">지금</span>` : ""}
@@ -397,7 +401,7 @@ async function schedulePage(me) {
           ${mine ? `<span class="sc-mine">나: ${esc(mine)}</span>` : ""}
           ${r.n ? `<span class="muted small">${esc(r.n)}</span>` : ""}</div></li>`;
     }).join("")}</ol>
-    <p class="muted small">스탬프는 축제 날 하루 종일 찍을 수 있어요. 일정이 바뀌면 이 화면도 바뀌어요.</p>
+    <p class="muted small">스탬프는 축제 날 ${esc(stampHours(s))}에만 찍을 수 있어요. 자기 동아리 부스는 찍을 수 없어요. 일정이 바뀌면 이 화면도 바뀌어요.</p>
   </section>`;
 }
 
@@ -863,14 +867,18 @@ async function aSettings(el) {
     <p class="muted small">이 날에만 스탬프와 보상이 열려요. 다른 날에는 학생이 로그인하고 지도·동아리 소개만 볼 수 있어요.</p>
     <label>축제 날 <input id="fdate" type="date" value="${esc(s.festivalDate)}"></label>
     <label class="check"><input type="checkbox" id="fforce" ${s.forceOpen ? "checked" : ""}> 날짜와 상관없이 지금 열기 (학급 사전 테스트용)</label>
-    <p class="muted small">지금 상태: <b>${s.open ? "열림" : "닫힘"}</b></p>
+    <p class="muted small">지금 상태: 보상 <b>${s.open ? "열림" : "닫힘"}</b> · 스탬프 <b>${s.stampOpen ? "열림" : "닫힘"}</b></p>
     <p id="fmsg" class="muted small" role="status"></p>
     <button class="primary" id="fsave">저장</button></section>
+  <section class="card"><h2>스탬프 찍는 시간</h2>
+    <p class="muted small">축제 날 이 시간 안에만 스탬프가 찍혀요. 보상은 축제 날 하루 종일 받을 수 있어요. "지금 열기"를 켜면 시간과 상관없이 찍혀요.</p>
+    <div class="inline"><label class="grow">시작 <input id="hfrom" type="time" value="${esc(s.stampFrom || "09:30")}"></label><label class="grow">끝 <input id="hto" type="time" value="${esc(s.stampTo || "12:00")}"></label><button class="primary" id="hsave">저장</button></div>
+    <p id="hmsg" class="muted small" role="status"></p></section>
   <section class="card"><h2>보상 기준</h2>
     <div class="inline"><label class="grow">필요한 스탬프 수 <input id="req" type="number" min="1" max="${clubs.length}" value="${s.required}"></label><button class="primary" id="saveReq">저장</button></div>
     <p id="reqMsg" class="muted small" role="status"></p></section>
   <section class="card"><h2>일정표</h2>
-    <p class="muted small">학생 화면 "일정표"에 나와요. 1학년·2학년 칸에 그 시간에 할 일을 쓰면 학생에게 "나: …"로 보여요. 시각은 09:30처럼 넣어요.</p>
+    <p class="muted small">학생 화면 "일정표"에 나와요. A팀·B팀 칸에 그 시간에 할 일을 쓰면 그 팀 동아리 학생에게 "나: …"로 보여요. 시각은 09:30처럼 넣어요.</p>
     <div id="schBody" class="sch-list"></div>
     <button class="secondary" id="schAdd">줄 추가</button>
     <p id="schMsg" class="error" role="alert"></p>
@@ -892,7 +900,7 @@ async function aSettings(el) {
   <section class="card"><h2>동아리 (${clubs.length}개)</h2>
     <div class="add-row"><input id="cn" placeholder="동아리명" maxlength="20"><input id="cl" placeholder="위치" maxlength="20"><input id="cf" placeholder="층 (예: 2층)" maxlength="10"><button class="secondary" id="addC">추가</button></div>
     <p id="cMsg" class="error" role="alert"></p>
-    ${clubs.map(c => `<div class="row"><span>${esc(c.name)} <span class="muted small">${esc(c.floor)} · ${esc(c.loc)}</span></span><span class="nowrap"><button class="link small" data-go="#/admin/club/${esc(c.id)}/info">수정</button><button class="link small danger-text" data-del="${esc(c.id)}" data-name="${esc(c.name)}">삭제</button></span></div>`).join("")}
+    ${clubs.map(c => `<div class="row"><span>${esc(c.name)} <span class="muted small">${esc(c.floor)} · ${esc(c.loc)}</span></span><span class="nowrap"><select class="team-sel" data-team="${esc(c.id)}" aria-label="${esc(c.name)} 팀"><option value="" ${c.team ? "" : "selected"}>팀 ?</option><option value="A" ${c.team === "A" ? "selected" : ""}>A팀</option><option value="B" ${c.team === "B" ? "selected" : ""}>B팀</option></select><button class="link small" data-go="#/admin/club/${esc(c.id)}/info">수정</button><button class="link small danger-text" data-del="${esc(c.id)}" data-name="${esc(c.name)}">삭제</button></span></div>`).join("")}
   </section>`;
   // 학생 명단 올리기
   Store.rosterCount().then(r => { if ($("rosterN")) $("rosterN").textContent = r.n; }).catch(() => {});
@@ -924,7 +932,7 @@ async function aSettings(el) {
     Store.rosterCount().then(x => { if ($("rosterN")) $("rosterN").textContent = x.n; }).catch(() => {});
   });
   // 일정표 편집
-  const F = [["s", 5, "시작 09:30"], ["e", 5, "끝"], ["t", 30, "일정 이름"], ["p", 30, "장소"], ["g1", 30, "1학년 할 일"], ["g2", 30, "2학년 할 일"], ["n", 60, "메모"]];
+  const F = [["s", 5, "시작 09:30"], ["e", 5, "끝"], ["t", 30, "일정 이름"], ["p", 30, "장소"], ["g1", 30, "A팀 할 일"], ["g2", 30, "B팀 할 일"], ["n", 60, "메모"]];
   let rows = await Store.schedule();
   const readRows = () => { $("schBody").querySelectorAll(".sch-row").forEach((tr, i) => { tr.querySelectorAll("input[data-f]").forEach(inp => { rows[i][inp.dataset.f] = inp.value; }); }); };
   const drawRows = () => {
@@ -947,8 +955,15 @@ async function aSettings(el) {
     const r = await Store.setFestival($("fdate").value, $("fforce").checked);
     $("fmsg").textContent = r.error || "저장했어요."; if (!r.error) setTimeout(render, 600);
   });
+  act("hsave", async () => {
+    const r = await Store.setStampHours($("hfrom").value, $("hto").value);
+    $("hmsg").textContent = r.error || "저장했어요."; if (!r.error) setTimeout(render, 600);
+  });
   act("saveReq", async () => { const r = await Store.updateRequired($("req").value); $("reqMsg").textContent = r.error || "저장했어요."; });
   act("addC", async () => { const r = await Store.addClub($("cn").value, $("cl").value, $("cf").value); if (r.error) return $("cMsg").textContent = r.error; render(); });
+  el.querySelectorAll("select[data-team]").forEach(sel => sel.addEventListener("change", async () => {
+    try { const r = await Store.updateClubInfo(sel.dataset.team, { team: sel.value }); if (r.error) { say(r.error); render(); } } catch (e) { handleError(e); }
+  }));
   el.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", async () => {
     if (!(await ask(`'${b.dataset.name}' 동아리를 삭제할까요?\n이 동아리 QR은 더 이상 스탬프가 찍히지 않아요.`))) return;
     try { const r = await Store.removeClub(b.dataset.del); if (r.error) say(r.error); render(); } catch (e) { handleError(e); }

@@ -70,6 +70,9 @@ body.full-good { background:var(--good); } body.full-bad { background:var(--bad)
 .m-room rect { fill:#fff; stroke:#c5cad2; }
 .m-wc rect { fill:#e9eef7; stroke:#c5cad2; } .m-wc text { fill:#64748b; }
 .m-hall rect { fill:#f4f1e8; stroke:#d6cfb8; }
+.m-photo rect { fill:#fce7f3; stroke:#db2777; stroke-width:1.2; } .m-photo text { fill:#9d174d; font-weight:700; }
+.m-prize rect { fill:#ccfbf1; stroke:#0f766e; stroke-width:1.4; } .m-prize text { fill:#134e4a; font-weight:700; }
+.lg-photo { background:#fce7f3; border-color:#db2777; } .lg-prize { background:#ccfbf1; border-color:#0f766e; }
 .m-stair rect { fill:#d9dce1; stroke:#b4bac3; } .m-stair-line { stroke:#9aa1ab; stroke-width:.8; }
 .m-booth rect, .m-part rect, .m-done rect { stroke-width:1.2; cursor:pointer; }
 .m-booth rect { fill:var(--main-soft); stroke:var(--main); } .m-booth text { fill:#1e3a8a; font-weight:700; }
@@ -103,6 +106,8 @@ textarea { width:100%; padding:12px; margin:6px 0; border:1px solid #cfd3d9; bor
 /* 내 동아리·사진 */
 .my-club { margin:2px 0 8px; font-size:14px; color:var(--muted); } .my-club b { color:var(--ink); }
 .pill.mine { background:#ede9fe; color:#5b21b6; font-size:11px; padding:1px 8px; vertical-align:2px; }
+.pill.team { background:#e0f2fe; color:#075985; font-size:11px; padding:1px 8px; vertical-align:2px; font-weight:700; }
+.team-sel { width:auto; padding:2px 4px; font-size:13px; margin-right:6px; }
 .map-svg g.m-mine rect { stroke-dasharray:3 2; stroke:#7c3aed; stroke-width:1.8; }
 .lg-mine { background:#fff; border:1.5px dashed #7c3aed; }
 .club-block + .club-block { border-top:1px solid var(--line); }
