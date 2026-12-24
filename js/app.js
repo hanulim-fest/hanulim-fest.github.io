@@ -69,7 +69,15 @@ function openLightbox(src, caption) {
   const cap = document.createElement("p"); cap.textContent = caption || "";
   const close = document.createElement("button"); close.className = "lb-close"; close.textContent = "닫기";
   box.append(img, cap, close);
-  const done = () => { box.remove(); document.removeEventListener("keydown", esc_); };
+  // 사진 비율에 맞춰 화면 안에 꽉 차게 (가로 사진·세로 사진 모두)
+  const fit = () => {
+    const r = img.naturalWidth / img.naturalHeight; if (!r) return;
+    const maxW = box.clientWidth - 32, maxH = window.innerHeight * 0.78;
+    const w = Math.max(1, Math.min(maxW, maxH * r));
+    img.style.width = Math.round(w) + "px"; img.style.height = Math.round(w / r) + "px";
+  };
+  img.addEventListener("load", fit); window.addEventListener("resize", fit);
+  const done = () => { box.remove(); document.removeEventListener("keydown", esc_); window.removeEventListener("resize", fit); };
   const esc_ = e => { if (e.key === "Escape") done(); };
   box._done = done;
   box.addEventListener("click", done); document.addEventListener("keydown", esc_);
@@ -687,7 +695,7 @@ async function noticeEditor(el, clubId) {
   const list = clubId ? (nt.clubs[clubId] || []) : nt.all;
   el.innerHTML = `
   <section class="card"><h2>${clubId ? "동아리 공지" : "전체 공지"}</h2>
-    <p class="muted small">${clubId ? "학생들이 동아리 목록과 동아리 지도에서 우리 동아리 칸에 보게 돼요. 예: 오후 2시에 공연해요!" : "모든 학생의 스탬프판 맨 위에 보여요. 예: 보상은 1층 중앙현관에서 받아요."} 최대 3개, 한 공지에 200자까지 쓸 수 있어요.</p>
+    <p class="muted small">${clubId ? "학생들이 동아리 목록과 동아리 지도에서 우리 동아리 칸에 보게 돼요. 예: 오후 2시에 공연해요!" : "모든 학생의 스탬프판 맨 위에 보여요. 예: 보상은 2층 토의실에서 받아요."} 최대 3개, 한 공지에 200자까지 쓸 수 있어요.</p>
     <label>새 공지 <span class="muted small" id="ncount">0/200</span>
       <textarea id="nbody" maxlength="200" rows="3" placeholder="공지 내용"></textarea></label>
     <p id="nmsg" class="muted small" role="status"></p>
@@ -695,7 +703,7 @@ async function noticeEditor(el, clubId) {
     ${list.length >= 3 ? `<p class="muted small">공지가 3개라 더 올릴 수 없어요. 아래에서 지난 공지를 지워 주세요.</p>` : ""}
   </section>
   <section class="card"><h2>올린 공지 <span class="muted small">${list.length}/3</span></h2>
-    ${list.length ? list.map(n => `<div class="row"><span>${esc(n.body)}<span class="intro">${fmtWhen(n.at)}</span></span><button class="link small danger-text" data-del="${n.id}">지우기</button></div>`).join("") : `<p class="muted">아직 올린 공지가 없어요.</p>`}
+    ${list.length ? list.map(n => `<div class="row"><span>${esc(n.body)}<span class="intro">${fmtWhen(n.at)}</span></span><button class="link small danger-text nowrap" data-del="${n.id}">지우기</button></div>`).join("") : `<p class="muted">아직 올린 공지가 없어요.</p>`}
   </section>`;
   $("nbody").addEventListener("input", () => { $("ncount").textContent = `${$("nbody").value.length}/200`; });
   act("npost", async () => {
