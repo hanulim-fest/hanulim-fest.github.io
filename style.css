@@ -268,3 +268,18 @@ table.log td:last-child { white-space:normal; }
 .small-btn { width:auto; padding:6px 10px; font-size:13px; margin:0 0 0 4px; }
 .leader-btn { display:block; width:100%; margin-top:12px; text-align:left; background:#fff7ed; color:#9a3412; border:1px solid #fed7aa; border-radius:12px; padding:14px 16px; font-weight:700; font-size:15px; }
 .good-text { color:#047857; }
+
+/* 인기 동아리 순위 */
+.rank-btn { margin-top:10px; font-weight:700; }
+.rank-card { padding-top:6px; padding-bottom:6px; }
+.rank-row { display:flex; align-items:center; gap:10px; width:100%; padding:10px 0; border-bottom:1px solid var(--line); background:none; text-align:left; color:inherit; }
+.rank-row:last-child { border-bottom:0; }
+.rank-row.mine { background:#f5f3ff; border-radius:8px; padding-left:6px; padding-right:6px; }
+.rank-medal { width:30px; text-align:center; font-size:22px; flex:none; }
+.rank-no { display:inline-block; font-size:14px; font-weight:700; color:#6b7280; }
+.rank-body { flex:1; display:flex; flex-direction:column; gap:3px; min-width:0; }
+.rank-name { font-weight:600; }
+.rank-bar { display:block; height:6px; background:#eef1f6; border-radius:3px; overflow:hidden; }
+.rank-bar span { display:block; height:100%; background:var(--main); border-radius:3px; }
+.rank-n { flex:none; text-align:right; min-width:42px; } .rank-n b { font-size:18px; }
+.hot { color:#c2410c; }

@@ -151,6 +151,7 @@ async function render() {
     if (route === "map") return await schoolMap(me, arg, sub);
     if (route === "schedule") return await schedulePage(me);
     if (route === "prizes") return await leaderPrizes(me, arg);
+    if (route === "rank") return await rankPage(me, seq);
     return await board(me);
   } catch (err) { handleError(err); }
 }
@@ -282,10 +283,36 @@ async function board(me) {
       done && s.open ? `<button class="primary huge" data-go="#/reward">보상 받기</button><p class="muted center small">보상 받는 곳: <button class="link small" data-go="#/map/2">2층 토의실 ›</button></p>` :
       `<p class="muted center">부스에 있는 QR을 휴대폰 카메라로 찍으세요.</p>`}
     <div class="three-btn"><button class="secondary" data-go="#/map">동아리<br>지도</button><button class="secondary" data-go="#/list">동아리<br>목록</button><button class="secondary" data-go="#/schedule">축제<br>일정표</button></div>
+    <button class="secondary rank-btn" data-go="#/rank">🏆 인기 동아리 순위</button>
   </section>
   ${(me.leaderOf || []).filter(id => byId[id]).map(id => `<button type="button" class="leader-btn" data-go="#/prizes/${esc(id)}">🎁 ${esc(byId[id].name)} 상품 관리 <span class="muted small">부장</span> ›</button>`).join("")}`;
   finish();
   act("logout", async () => { await Store.logoutStudent(); go("#/"); });
+}
+
+// 인기 동아리 순위: 동아리별 방문(스탬프) 수. 30초마다 저절로 새로고침
+async function rankPage(me, seq) {
+  const clubs = await Store.clubs(), rk = await Store.ranking();
+  if (seq !== renderSeq) return;
+  const byId = Object.fromEntries(clubs.map(c => [c.id, c]));
+  const list = rk.list.filter(r => byId[r.id]), max = Math.max(1, ...list.map(r => r.n));
+  let rank = 0, prev = -1;
+  const rows = list.map((r, i) => { if (r.n !== prev) { rank = i + 1; prev = r.n; } const c = byId[r.id], at = mapPlace(c);
+    const medal = r.n > 0 && rank <= 3 ? ["🥇", "🥈", "🥉"][rank - 1] : `<span class="rank-no">${rank}</span>`;
+    return `<${at ? `button type="button" data-go="#/map/${at.floor}/${esc(c.id)}"` : "div"} class="rank-row ${at ? "row-btn" : ""} ${c.id === me.clubId ? "mine" : ""}">
+      <span class="rank-medal">${medal}</span>
+      <span class="rank-body"><span class="rank-name">${esc(c.name)}${c.id === me.clubId ? ` <span class="pill mine">내 동아리</span>` : ""}${me.stamps[c.id] ? ` <span class="muted small">✓</span>` : ""}</span>
+        <span class="rank-bar"><span data-w="${r.n / max * 100}"></span></span>
+        <span class="muted small">${esc(c.floor)} · ${esc(c.loc)}${r.recent ? ` · <b class="hot">최근 30분 +${r.recent}</b>` : ""}</span></span>
+      <span class="rank-n"><b>${r.n}</b><span class="muted small">명</span></span></${at ? "button" : "div"}>`; }).join("");
+  $app.innerHTML = `
+  <header class="top"><button class="link" data-go="#/">← 스탬프판</button><button class="link small" id="rkRefresh">새로고침</button></header>
+  <h1 class="page-title">🏆 인기 동아리 순위</h1>
+  <p class="muted small page-sub">스탬프를 찍은 학생 수(방문 수) 순서예요. 지금까지 모두 <b>${rk.total}</b>번 방문했어요. 30초마다 저절로 바뀌어요.</p>
+  <section class="card rank-card">${rk.total ? "" : `<p class="muted center">아직 방문 기록이 없어요. 축제 날 스탬프가 찍히면 순위가 생겨요.</p>`}${rows}</section>`;
+  finish();
+  act("rkRefresh", async () => { render(); });
+  setTimeout(() => { if (seq === renderSeq && location.hash.startsWith("#/rank") && !document.querySelector(".lightbox, .dlg")) render(); }, 30000);
 }
 
 async function clubList(me) {
