@@ -293,10 +293,10 @@ async function clubList(me) {
 const FLOORS = ["1층", "2층", "3층", "4층", "5층"];
 // 동아리 → 지도 위치 (층, 칸). 지도는 처음 동아리 이름으로 그렸으므로 번호로 원래 이름을 찾아 연결
 function mapPlace(club) {
-  const name = DEFAULT_NAME_BY_ID[club.id];
+  const name = DEFAULT_NAME_BY_ID[club.id] || club.name;
   if (!name) return null;
   for (const f of FLOORS) {
-    const room = SCHOOL_MAP[f].find(r => r[0] === "b" && r[6].includes(name));
+    const room = SCHOOL_MAP[f].find(r => r[0] === "b" && (r[6].includes(name) || r[6].includes(club.name)));
     if (room) return { floor: FLOORS.indexOf(f) + 1, room };
   }
   return null;
@@ -320,7 +320,7 @@ async function schoolMap(me, floorArg, focusId) {
   const focus = clubs.find(c => c.id === focusId);
   const rooms = SCHOOL_MAP[floor];
   // 지금 있는 동아리만 부스로 표시 (관리자가 삭제한 동아리는 일반 교실로)
-  const boothClubs = r => r[0] === "b" ? r[6].map(n => byId[DEFAULT_ID_BY_NAME[n]]).filter(Boolean) : [];
+  const boothClubs = r => r[0] === "b" ? r[6].map(n => byId[DEFAULT_ID_BY_NAME[n]] || clubs.find(c => c.name === n)).filter(Boolean) : [];
   const floorStat = f => { let all = 0, got = 0; SCHOOL_MAP[f].forEach(r => boothClubs(r).forEach(c => { all++; if (me.stamps[c.id]) got++; })); return { all, got }; };
 
   // 그림 범위
