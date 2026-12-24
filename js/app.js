@@ -9,6 +9,8 @@ const fmtTime = t => new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", 
 const fmtWhen = t => new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const NO_NOTICES = { all: [], clubs: {} };
 const getNotices = () => Store.notices().catch(() => NO_NOTICES);
+const getPrizes = () => Store.prizes().catch(() => ({}));
+const prizeLine = (pr, id) => (pr[id] || []).length ? `<span class="prize-line">🎁 ${pr[id].map(p => `<span class="prize${p.on ? "" : " off"}">${esc(p.name)}${p.on ? "" : " · 소진"}</span>`).join("")}</span>` : "";
 const clubNotices = (nt, id) => (nt.clubs[id] || []).map(n => `<span class="club-notice">📢 ${esc(n.body)}</span>`).join("");
 const fmtDate = t => new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const baseUrl = () => location.href.split("#")[0];
@@ -148,6 +150,7 @@ async function render() {
     if (route === "list") return await clubList(me);
     if (route === "map") return await schoolMap(me, arg, sub);
     if (route === "schedule") return await schedulePage(me);
+    if (route === "prizes") return await leaderPrizes(me, arg);
     return await board(me);
   } catch (err) { handleError(err); }
 }
@@ -279,13 +282,14 @@ async function board(me) {
       done && s.open ? `<button class="primary huge" data-go="#/reward">보상 받기</button><p class="muted center small">보상 받는 곳: <button class="link small" data-go="#/map/2">2층 토의실 ›</button></p>` :
       `<p class="muted center">부스에 있는 QR을 휴대폰 카메라로 찍으세요.</p>`}
     <div class="three-btn"><button class="secondary" data-go="#/map">동아리<br>지도</button><button class="secondary" data-go="#/list">동아리<br>목록</button><button class="secondary" data-go="#/schedule">축제<br>일정표</button></div>
-  </section>`;
+  </section>
+  ${(me.leaderOf || []).filter(id => byId[id]).map(id => `<button type="button" class="leader-btn" data-go="#/prizes/${esc(id)}">🎁 ${esc(byId[id].name)} 상품 관리 <span class="muted small">부장</span> ›</button>`).join("")}`;
   finish();
   act("logout", async () => { await Store.logoutStudent(); go("#/"); });
 }
 
 async function clubList(me) {
-  const clubs = await Store.clubs(), nt = await getNotices();
+  const clubs = await Store.clubs(), nt = await getNotices(), pr = await getPrizes();
   const floors = [...new Set(clubs.map(c => c.floor))].sort((a, b) => a.localeCompare(b, "ko", { numeric: true }));
   $app.innerHTML = `
   <header class="top"><button class="link" data-go="#/">← 스탬프판</button><button class="link small" data-go="#/map">동아리 지도로 보기 ›</button></header>
@@ -293,7 +297,7 @@ async function clubList(me) {
   <p class="muted small page-sub">층별 부스 목록이에요. 동아리를 누르면 동아리 지도에서 위치를 보여줘요. ✓는 스탬프를 찍은 곳이에요.</p>
   ${floors.map(f => `<section class="card"><h2>${esc(f)}</h2>
     ${clubs.filter(c => c.floor === f).map(c => { const at = mapPlace(c); return `<${at ? `button type="button" data-go="#/map/${at.floor}/${esc(c.id)}"` : "div"} class="row ${at ? "row-btn" : ""} ${me.stamps[c.id] ? "done" : ""}">
-      <span>${me.stamps[c.id] ? "✓ " : ""}${esc(c.name)}${teamPill(c)}${c.id === me.clubId ? ` <span class="pill mine">내 동아리</span>` : ""}${c.intro ? `<span class="intro">${esc(c.intro)}</span>` : ""}${clubNotices(nt, c.id)}</span><span class="muted nowrap">${esc(c.loc)}${at ? " ›" : ""}</span></${at ? "button" : "div"}>`; }).join("")}
+      <span>${me.stamps[c.id] ? "✓ " : ""}${esc(c.name)}${teamPill(c)}${c.id === me.clubId ? ` <span class="pill mine">내 동아리</span>` : ""}${c.intro ? `<span class="intro">${esc(c.intro)}</span>` : ""}${prizeLine(pr, c.id)}${clubNotices(nt, c.id)}</span><span class="muted nowrap">${esc(c.loc)}${at ? " ›" : ""}</span></${at ? "button" : "div"}>`; }).join("")}
   </section>`).join("")}`;
 }
 
@@ -322,7 +326,7 @@ function fitLabel(text, w, h, bold) {
   return two > one ? { lines, fs: two } : { lines: [text], fs: Math.max(4.5, one) };
 }
 async function schoolMap(me, floorArg, focusId) {
-  const clubs = await Store.clubs(), nt = await getNotices();
+  const clubs = await Store.clubs(), nt = await getNotices(), pr = await getPrizes();
   const byId = Object.fromEntries(clubs.map(c => [c.id, c]));
   const fi = Math.min(5, Math.max(1, parseInt(floorArg, 10) || 1)), floor = FLOORS[fi - 1];
   const focus = clubs.find(c => c.id === focusId);
@@ -376,7 +380,7 @@ async function schoolMap(me, floorArg, focusId) {
     $app.querySelector(`.map-svg g[data-room="${i}"]`)?.classList.add("m-sel");
     const cl = boothClubs(r), seq = ++selSeq;
     info.innerHTML = `<h2>${esc(r[5])} <span class="muted small">${esc(floor)}</span></h2>
-      ${cl.map(c => `<div class="club-block"><div class="row ${me.stamps[c.id] ? "done" : ""}"><span>${me.stamps[c.id] ? "✓ " : ""}${esc(c.name)}${teamPill(c)}${c.id === me.clubId ? ` <span class="pill mine">내 동아리</span>` : ""}${c.intro ? `<span class="intro">${esc(c.intro)}</span>` : ""}${clubNotices(nt, c.id)}</span><span class="muted small nowrap">${me.stamps[c.id] ? "스탬프 완료" : c.id === me.clubId ? "내 동아리" : "아직 안 찍음"}</span></div><div class="ph-slot" data-club="${esc(c.id)}"></div></div>`).join("")}`;
+      ${cl.map(c => `<div class="club-block"><div class="row ${me.stamps[c.id] ? "done" : ""}"><span>${me.stamps[c.id] ? "✓ " : ""}${esc(c.name)}${teamPill(c)}${c.id === me.clubId ? ` <span class="pill mine">내 동아리</span>` : ""}${c.intro ? `<span class="intro">${esc(c.intro)}</span>` : ""}${prizeLine(pr, c.id)}${clubNotices(nt, c.id)}</span><span class="muted small nowrap">${me.stamps[c.id] ? "스탬프 완료" : c.id === me.clubId ? "내 동아리" : "아직 안 찍음"}</span></div><div class="ph-slot" data-club="${esc(c.id)}"></div></div>`).join("")}`;
     if (me.guest && cl.length) info.insertAdjacentHTML("beforeend", `<p class="muted small">동아리 사진은 학교 계정으로 로그인한 학생만 볼 수 있어요.</p>`);
     cl.forEach(async c => {
       const strip = await photoStrip(c.id, c.name);
@@ -498,7 +502,7 @@ async function clubRoute(me, sub, seq) {
   if (seq !== renderSeq) return;
   if (r.error) return go("#/admin/club");
   const club = await Store.club(clubId);
-  const views = [["stats", "방문 현황"], ["members", "부원"], ["notice", "공지"], ["photos", "사진"], ["qr", "우리 QR"], ["info", "정보 수정"]];
+  const views = [["stats", "방문 현황"], ["members", "부원"], ["notice", "공지"], ["prizes", "상품"], ["photos", "사진"], ["qr", "우리 QR"], ["info", "정보 수정"]];
   const v = views.some(([k]) => k === view) ? view : "stats";
   document.body.className = "wide";
   $app.innerHTML = `
@@ -511,7 +515,7 @@ async function clubRoute(me, sub, seq) {
   <div id="tabBody"></div>`;
   bindAdminTop();
   const body = $("tabBody");
-  await ({ stats: cStats, members: cMembers, notice: (el, c) => noticeEditor(el, c.id), photos: cPhotos, qr: cQr, info: cInfo })[v](body, club, me);
+  await ({ stats: cStats, members: cMembers, notice: (el, c) => noticeEditor(el, c.id), prizes: cPrizes, photos: cPhotos, qr: cQr, info: cInfo })[v](body, club, me);
   finish(body);
 }
 
@@ -690,6 +694,66 @@ async function cInfo(el, club, me) {
 }
 
 // ---------- 공지 (전체: 총괄 / 동아리: 그 동아리 관리자) ----------
+// ---------- 동아리 상품 (관리자 탭 · 부장 화면 공용) ----------
+async function prizeEditor(el, clubId, asAdmin) {
+  const list = (await Store.prizes())[clubId] || [];
+  el.innerHTML = `
+  <section class="card"><h2>상품 목록 <span class="muted small">${list.length}/10</span></h2>
+    <p class="muted small">학생들이 동아리 목록과 지도에서 우리 동아리 칸에 볼 수 있어요. 다 떨어지면 <b>소진</b>으로 바꿔 주세요.</p>
+    ${list.length ? list.map(p => `<div class="row prize-row"><span><span class="prize${p.on ? "" : " off"}">${esc(p.name)}</span> <b class="small ${p.on ? "good-text" : "danger-text"}">${p.on ? "재고 있음" : "소진"}</b></span>
+      <span class="nowrap"><button class="${p.on ? "secondary" : "primary"} small-btn" data-stock="${p.id}" data-on="${p.on ? 0 : 1}">${p.on ? "소진으로" : "재고 있음으로"}</button>
+      <button class="link small danger-text" data-pdel="${p.id}">지우기</button></span></div>`).join("") : `<p class="muted">아직 올린 상품이 없어요.</p>`}
+  </section>
+  <section class="card"><h2>상품 추가</h2>
+    <div class="inline"><input id="pname" maxlength="30" placeholder="예: 꼬치어묵, 키링" aria-label="상품 이름"><button class="primary" id="padd" ${list.length >= 10 ? "disabled" : ""}>추가</button></div>
+    <p id="pmsg2" class="muted small" role="status"></p>
+  </section>`;
+  const busy = on => el.querySelectorAll("button").forEach(b => { b.disabled = on; });
+  el.querySelectorAll("[data-stock]").forEach(b => b.addEventListener("click", async () => {
+    busy(true);
+    try { const r = await Store.setPrizeStock(+b.dataset.stock, b.dataset.on === "1", asAdmin); if (r.error) say(r.error); } catch (e) { handleError(e); }
+    render();
+  }));
+  el.querySelectorAll("[data-pdel]").forEach(b => b.addEventListener("click", async () => {
+    if (!(await ask("이 상품을 목록에서 지울까요?"))) return;
+    try { const r = await Store.deletePrize(+b.dataset.pdel, asAdmin); if (r.error) say(r.error); } catch (e) { handleError(e); }
+    render();
+  }));
+  act("padd", async () => {
+    const r = await Store.addPrize(clubId, $("pname").value, asAdmin);
+    if (r.error) { $("pmsg2").textContent = r.error; return; }
+    render();
+  });
+}
+async function cPrizes(el, club) {
+  const box = document.createElement("div"), lead = document.createElement("div");
+  el.append(box, lead);
+  await prizeEditor(box, club.id, true);
+  const list = await Store.clubMembers(club.id), leaders = list.filter(m => m.leader);
+  lead.innerHTML = `
+  <section class="card"><h2>부장 권한 <span class="muted small">${leaders.length}/3</span></h2>
+    <p class="muted small">부장으로 정한 학생은 학교 계정으로 로그인하면 스탬프판에 "상품 관리" 버튼이 생겨서, 이 상품 목록을 직접 고칠 수 있어요. 3명까지 정할 수 있어요.</p>
+    ${list.length ? `<div class="table-wrap"><table><thead><tr><th>학생</th><th>이름</th><th>부장</th></tr></thead><tbody>
+      ${list.map(m => `<tr><td>${m.grade}학년 ${m.cls}반 ${m.num}번</td><td>${esc(m.name)}${m.loggedIn ? "" : ` <span class="muted small">(로그인 전)</span>`}</td>
+        <td><button class="${m.leader ? "primary" : "secondary"} small-btn" data-lead="${esc(m.hakbun)}" data-on="${m.leader ? 0 : 1}" ${!m.leader && leaders.length >= 3 ? "disabled" : ""}>${m.leader ? "부장 ✓ (빼기)" : "부장으로"}</button></td></tr>`).join("")}
+    </tbody></table></div>` : `<p class="muted">명단에 이 동아리 부원이 없어서 부장을 정할 수 없어요.</p>`}
+    <p id="lmsg" class="muted small" role="status"></p>
+  </section>`;
+  lead.querySelectorAll("[data-lead]").forEach(b => b.addEventListener("click", async () => {
+    b.disabled = true;
+    try { const r = await Store.setLeader(club.id, b.dataset.lead, b.dataset.on === "1"); if (r.error) { $("lmsg").textContent = r.error; b.disabled = false; return; } } catch (e) { return handleError(e); }
+    render();
+  }));
+}
+// 부장 학생 화면
+async function leaderPrizes(me, clubId) {
+  const club = await Store.club(clubId);
+  if (!club || !(me.leaderOf || []).includes(clubId)) { say("이 동아리 부장만 들어올 수 있어요."); return go("#/"); }
+  $app.innerHTML = `<header class="top"><button class="link" data-go="#/">← 스탬프판</button></header>
+    <h1>${esc(club.name)} 상품 관리</h1><p class="muted small">부장 권한으로 들어왔어요. 바꾼 내용은 바로 모든 학생 화면에 보여요 (최대 20초 걸려요).</p><div id="pz"></div>`;
+  await prizeEditor($("pz"), clubId, false);
+}
+
 async function noticeEditor(el, clubId) {
   const nt = await Store.notices();
   const list = clubId ? (nt.clubs[clubId] || []) : nt.all;

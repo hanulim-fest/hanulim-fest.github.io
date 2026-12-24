@@ -259,3 +259,12 @@ table.log td:last-child { white-space:normal; }
 .notice-box p + p { margin-top:6px; padding-top:6px; border-top:1px dashed #fed7aa; }
 .pill.ann { background:#ea580c; color:#fff; font-size:11px; padding:1px 8px; vertical-align:1px; }
 .club-notice { display:block; font-size:13px; color:#9a3412; background:#fff7ed; border-radius:6px; padding:3px 7px; margin-top:4px; font-weight:500; overflow-wrap:anywhere; }
+
+/* 동아리 상품 */
+.prize-line { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; font-size:12px; align-items:center; }
+.prize { display:inline-block; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; border-radius:999px; padding:1px 8px; font-size:12px; }
+.prize.off { background:#f3f4f6; color:#9ca3af; border-color:#e5e7eb; text-decoration:line-through; }
+.prize-row .prize { font-size:15px; padding:3px 10px; }
+.small-btn { width:auto; padding:6px 10px; font-size:13px; margin:0 0 0 4px; }
+.leader-btn { display:block; width:100%; margin-top:12px; text-align:left; background:#fff7ed; color:#9a3412; border:1px solid #fed7aa; border-radius:12px; padding:14px 16px; font-weight:700; font-size:15px; }
+.good-text { color:#047857; }
