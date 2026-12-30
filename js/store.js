@@ -83,7 +83,7 @@ const Store = (() => {
   let meCache = null;
   async function ensureStudent() {
     const r = await rpc("student_login", {}, true);
-    if (r && r.error) { await logout(); ls.set(NOTE, r.error); return null; }
+    if (r && r.error) { await logout(); ls.set(NOTE, r.error + (/s로 시작/.test(r.error) ? " 개인 구글 계정으로 들어간 것 같아요. 다시 \"학교 구글 계정으로 로그인\"을 누르고 계정 고르는 화면에서 s로 시작하는 학교 계정을 골라 주세요." : "")); return null; }
     return r && r.user;
   }
   async function logout() {
@@ -128,7 +128,9 @@ const Store = (() => {
     loginGoogle() {
       if (!SERVER.google) return { error: "구글 로그인은 아직 준비 중이에요. 관리자에게 문의하세요." };
       const back = location.origin + location.pathname;
-      location.href = `${URL_}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(back)}`;
+      // prompt=select_account: 기기에 개인 구글 계정이 로그인돼 있어도 매번 계정을 고르게 함 (사파리에서 개인 계정으로 바로 넘어가던 문제)
+      // hd: 학교 계정(@siheung.hs.kr)을 먼저 보여 주도록 구글에 알려 줌
+      location.href = `${URL_}/auth/v1/authorize?provider=google&prompt=select_account&hd=siheung.hs.kr&redirect_to=${encodeURIComponent(back)}`;
       return { redirect: true };
     },
     // 외부 방문객: 익명 로그인
