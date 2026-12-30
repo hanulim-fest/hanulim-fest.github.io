@@ -152,6 +152,7 @@ async function render() {
     if (route === "schedule") return await schedulePage(me);
     if (route === "prizes") return await leaderPrizes(me, arg);
     if (route === "rank") return await rankPage(me, seq);
+    if (route === "ask") return await askPage(me);
     return await board(me);
   } catch (err) { handleError(err); }
 }
@@ -283,11 +284,50 @@ async function board(me) {
       done && s.open ? `<button class="primary huge" data-go="#/reward">보상 받기</button><p class="muted center small">보상 받는 곳: <button class="link small" data-go="#/map/2">2층 토의실 ›</button></p>` :
       `<p class="muted center">부스에 있는 QR을 휴대폰 카메라로 찍으세요.</p>`}
     <div class="three-btn"><button class="secondary" data-go="#/map">동아리<br>지도</button><button class="secondary" data-go="#/list">동아리<br>목록</button><button class="secondary" data-go="#/schedule">축제<br>일정표</button></div>
-    <button class="secondary rank-btn" data-go="#/rank">🏆 인기 동아리 순위</button>
+    <div class="two-btn"><button class="secondary" data-go="#/rank">🏆 인기 순위</button><button class="secondary" data-go="#/ask">💬 질문하기</button></div>
   </section>
+  <section id="quiet" class="quiet-box" hidden></section>
   ${(me.leaderOf || []).filter(id => byId[id]).map(id => `<button type="button" class="leader-btn" data-go="#/prizes/${esc(id)}">🎁 ${esc(byId[id].name)} 상품 관리 <span class="muted small">부장</span> ›</button>`).join("")}`;
   finish();
   act("logout", async () => { await Store.logoutStudent(); go("#/"); });
+  quietClubs(me, clubs, renderSeq);
+}
+
+// 동아리 광고: 지금 사람이 덜 몰린 부스를 스탬프판 아래에 3곳 보여 줌 (안 찍은 곳·내 동아리 빼고, 매번 섞어서)
+async function quietClubs(me, clubs, seq) {
+  let rk, pr; try { [rk, pr] = await Promise.all([Store.ranking(), getPrizes()]); } catch { return; }
+  const box = $("quiet"); if (!box || seq !== renderSeq) return;
+  const byId = Object.fromEntries(clubs.map(c => [c.id, c]));
+  const pool = rk.list.filter(r => byId[r.id] && !me.stamps[r.id] && r.id !== me.clubId && mapPlace(byId[r.id]))
+    .sort((a, b) => a.recent - b.recent || a.n - b.n).slice(0, 8);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const pick = pool.slice(0, 3).map(r => byId[r.id]);
+  if (!pick.length) return;
+  box.innerHTML = `<h2>👀 여기 어때요? <span class="muted small">지금 덜 붐비는 부스</span></h2>
+    ${pick.map(c => { const at = mapPlace(c); return `<button type="button" class="quiet-card" data-go="#/map/${at.floor}/${esc(c.id)}">
+      <b>${esc(c.name)}</b> <span class="muted small">${esc(c.floor)} · ${esc(c.loc)}</span>${c.intro ? `<span class="intro">${esc(c.intro)}</span>` : ""}${prizeLine(pr, c.id)}</button>`; }).join("")}`;
+  box.hidden = false;
+}
+
+// 관리자에게 질문하기 (학생·게스트)
+async function askPage(me) {
+  const list = await Store.myQuestions();
+  $app.innerHTML = `<header class="top"><button class="link" data-go="#/">← 스탬프판</button><button class="link small" id="qRefresh">새로고침</button></header>
+  <h1 class="page-title">💬 관리자에게 질문하기</h1>
+  <p class="muted small page-sub">축제 운영 선생님(총괄 관리자)께 질문을 보내요. 답이 오면 이 화면에서 볼 수 있어요. 질문에는 내 학번·이름이 함께 전달돼요.</p>
+  <section class="card"><textarea id="qbody" maxlength="200" rows="3" placeholder="예: 보상은 몇 시까지 받을 수 있어요?" aria-label="질문 내용"></textarea>
+    <button class="primary" id="qsend">질문 보내기</button><p id="qmsg" class="muted small" role="status"></p></section>
+  <section class="card"><h2>내 질문</h2>
+    ${list.length ? list.map(q => `<div class="qa"><p class="q"><span class="pill">Q</span> ${esc(q.body)} <span class="muted small nowrap">${fmtWhen(q.at)}</span></p>
+      ${q.answer ? `<p class="a"><span class="pill good-bg">A</span> ${esc(q.answer)} <span class="muted small nowrap">${fmtWhen(q.answeredAt)}</span></p>` : `<p class="muted small">답변을 기다리는 중이에요.</p>`}</div>`).join("") : `<p class="muted">아직 보낸 질문이 없어요.</p>`}
+  </section>`;
+  finish();
+  act("qRefresh", async () => { render(); });
+  act("qsend", async () => {
+    const r = await Store.askQuestion($("qbody").value);
+    if (r && r.error) { $("qmsg").textContent = r.error; return; }
+    render();
+  });
 }
 
 // 인기 동아리 순위: 동아리별 방문(스탬프) 수. 30초마다 저절로 새로고침
@@ -501,7 +541,7 @@ async function adminRoute(tab, sub, seq) {
   if (!me) return login(null, "admin");
   if (tab === "club") return clubRoute(me, sub, seq);
   if (me.role !== "owner") return go(me.club ? `#/admin/club/${me.club}` : "#/admin/club");
-  const tabs = [["stats", "현황"], ["monitor", "서버 상태"], ["notice", "전체 공지"], ["club", "동아리별"], ["proxy", "대리 기록"], ["print", "인쇄"], ["settings", "설정"], ["logs", "활동 기록"], ["data", "데이터"]];
+  const tabs = [["stats", "현황"], ["monitor", "서버 상태"], ["notice", "전체 공지"], ["qna", "질문"], ["club", "동아리별"], ["proxy", "대리 기록"], ["print", "인쇄"], ["settings", "설정"], ["logs", "활동 기록"], ["data", "데이터"]];
   if (!tabs.some(([k]) => k === tab)) tab = "stats";
   document.body.className = "wide";
   $app.innerHTML = `
@@ -510,8 +550,32 @@ async function adminRoute(tab, sub, seq) {
   <div id="tabBody"></div>`;
   bindAdminTop();
   const body = $("tabBody");
-  await ({ stats: aStats, monitor: aMonitor, notice: el => noticeEditor(el, null), proxy: aProxy, print: aPrint, settings: aSettings, logs: aLogs, data: aData })[tab](body, me, sub);
+  await ({ stats: aStats, monitor: aMonitor, notice: el => noticeEditor(el, null), qna: aQna, proxy: aProxy, print: aPrint, settings: aSettings, logs: aLogs, data: aData })[tab](body, me, sub);
   finish(body);
+}
+// 총괄: 학생 질문에 답하기
+async function aQna(el) {
+  const list = await Store.listQuestions(), wait = list.filter(q => !q.answer).length;
+  el.innerHTML = `<section class="card"><div class="row"><h2>학생 질문 <span class="muted small">답 기다리는 질문 ${wait}개 · 전체 ${list.length}개</span></h2><button class="link small" id="qaRefresh">새로고침</button></div>
+    <p class="muted small">학생이 "관리자에게 질문하기"로 보낸 질문이에요. 답을 쓰면 그 학생 화면에 바로 보여요 (300자까지).</p></section>
+    ${list.length ? list.map(q => `<section class="card qa-admin ${q.answer ? "" : "waiting"}">
+      <p class="q"><b>${esc(q.who)}</b> <span class="muted small">${fmtWhen(q.at)}</span>${q.answer ? "" : ` <span class="pill warn-bg">답 기다림</span>`}</p>
+      <p>${esc(q.body)}</p>
+      <textarea data-ans="${q.id}" maxlength="300" rows="2" placeholder="답변 쓰기" aria-label="답변">${esc(q.answer || "")}</textarea>
+      <div class="row"><button class="primary small-btn" data-send="${q.id}">${q.answer ? "답변 고치기" : "답변 보내기"}</button><button class="link small danger-text" data-qdel="${q.id}">질문 지우기</button></div>
+    </section>`).join("") : `<section class="card"><p class="muted">아직 들어온 질문이 없어요.</p></section>`}`;
+  act("qaRefresh", async () => { render(); });
+  el.querySelectorAll("[data-send]").forEach(b => b.addEventListener("click", async () => {
+    const t = el.querySelector(`textarea[data-ans="${b.dataset.send}"]`).value;
+    b.disabled = true;
+    try { const r = await Store.answerQuestion(+b.dataset.send, t); if (r.error) { say(r.error); b.disabled = false; return; } } catch (e) { return handleError(e); }
+    render();
+  }));
+  el.querySelectorAll("[data-qdel]").forEach(b => b.addEventListener("click", async () => {
+    if (!(await ask("이 질문을 지울까요?"))) return;
+    try { await Store.deleteQuestion(+b.dataset.qdel); } catch (e) { return handleError(e); }
+    render();
+  }));
 }
 function adminTop(title, extra = "") {
   return `<header class="admin-top no-print">

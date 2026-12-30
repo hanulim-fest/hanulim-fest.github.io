@@ -283,3 +283,15 @@ table.log td:last-child { white-space:normal; }
 .rank-bar span { display:block; height:100%; background:var(--main); border-radius:3px; }
 .rank-n { flex:none; text-align:right; min-width:42px; } .rank-n b { font-size:18px; }
 .hot { color:#c2410c; }
+
+/* 질문하기 · 한적한 부스 */
+.two-btn { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .two-btn .secondary { font-weight:600; }
+.quiet-box { margin-top:12px; background:#fff; border-radius:14px; padding:14px 16px; border:1px solid var(--line); }
+.quiet-box h2 { margin:0 0 6px; font-size:16px; }
+.quiet-card { display:block; width:100%; text-align:left; background:#f8fafc; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-top:8px; color:inherit; }
+.quiet-card .intro { display:block; }
+.qa { border-bottom:1px solid var(--line); padding:8px 0; } .qa:last-child { border-bottom:0; }
+.qa p { margin:4px 0; } .qa .a { background:#f0fdf4; border-radius:8px; padding:6px 8px; }
+.qa-admin.waiting { border-left:4px solid #f59e0b; }
+.qa-admin textarea, #qbody { width:100%; box-sizing:border-box; }
+.pill.warn-bg { background:#fef3c7; color:#92400e; }

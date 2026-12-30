@@ -115,6 +115,12 @@ const Store = (() => {
     schedule() { return cached("schedule", 60e3, () => rpc("get_schedule")).then(l => l.map(r => ({ ...r }))); },
     notices() { return cached("notices", 30e3, () => rpc("get_notices")).then(n => ({ all: (n && n.all) || [], clubs: (n && n.clubs) || {} })); },
     // 동아리 상품: 관리자는 토큰으로, 부장 학생은 로그인으로
+    // 관리자에게 질문하기
+    askQuestion: body => rpc("ask_question", { p_body: String(body || "").slice(0, 200) }, true),
+    myQuestions: () => rpc("my_questions", {}, true).then(r => r || []),
+    listQuestions: () => adm("list_questions").then(r => r || []),
+    answerQuestion: (id, text) => adm("answer_question", { p_id: id, p_answer: String(text || "").slice(0, 300) }),
+    deleteQuestion: id => adm("delete_question", { p_id: id }),
     ranking() { return cached("ranking", 20e3, () => rpc("get_ranking")).then(r => r || { total: 0, list: [] }); },
     prizes() { return cached("prizes", 20e3, () => rpc("get_prizes")).then(p => p || {}); },
     async addPrize(clubId, name, asAdmin) { const a = { p_club: clubId, p_name: String(name || "").slice(0, 30) }; return changed(asAdmin ? await adm("add_prize", a) : await rpc("add_prize", a, true)); },
